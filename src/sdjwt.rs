@@ -1029,12 +1029,21 @@ pub fn verify(
                         "the KB-JWT carries no transaction_data_hashes — the wallet did not bind the served transaction data",
                     ));
                 };
+                // The transaction hashes bind the SERVED entries with the
+                // REQUEST's transaction hash algorithm (OpenID4VP
+                // B.3.3.1: sha-256 is the interop algorithm) — never the
+                // credential's _sd_alg, which governs the DISCLOSURE
+                // digests (and may be sha-384). A wallet's SHA-256
+                // transaction hashes must match on a sha-384 credential
+                // too; a hash falsely declared sha-256 must still fail
+                // against SHA-256, not the disclosure's hash (#139).
                 let expected_hashes: Vec<String> = transaction_data
                     .iter()
                     .map(|entry| {
                         use base64::Engine;
+                        use sha2::{Digest, Sha256};
                         base64::engine::general_purpose::URL_SAFE_NO_PAD
-                            .encode(hash.digest(entry.as_bytes()))
+                            .encode(Sha256::digest(entry.as_bytes()))
                     })
                     .collect();
                 let presented_hashes: Vec<String> = hashes
@@ -1069,8 +1078,16 @@ pub fn verify(
                 // response_mode a string; amr at least two categories (the
                 // wallet's possession+knowledge/inherence split PSD2 asks).
                 let jti_value = kbc.get("jti").cloned().unwrap_or(Value::Null);
-                if !jti_value.is_string() {
-                    return Err(policy("the KB-JWT's jti must be a string (TS12 §3.6)"));
+                // #144: the Authentication Code must be a non-empty,
+                // sized string — an empty or trivially short jti is
+                // not evidence of a fresh, random identifier (TS12
+                // §3.6), and a replayed one is a separate policy
+                // concern (the session's replay window).
+                let jti_str = jti_value.as_str().unwrap_or("");
+                if jti_str.len() < 16 {
+                    return Err(policy(
+                        "the KB-JWT's jti must be a non-empty, sized identifier (TS12 §3.6)",
+                    ));
                 }
                 if !kbc
                     .get("response_mode")
@@ -1133,6 +1150,18 @@ pub fn verify(
                                 return Err(policy(format!(
                                     "unknown amr category {category:?} (TS12 §3.6: possession, knowledge or inherence)"
                                 )));
+                            }
+                            // #144: the METHOD value must be a non-empty
+                            // string — a null or non-string value is not
+                            // evidence of an applied factor (TS12 §3.6),
+                            // and an unknown method name is not a claim
+                            // this verifier can record as two-factor
+                            // PSD2 evidence.
+                            let method = map.values().next().and_then(Value::as_str).unwrap_or("");
+                            if method.is_empty() {
+                                return Err(policy(
+                                    "each amr entry's method must be a non-empty string (TS12 §3.6)",
+                                ));
                             }
                             categories.push(category);
                         }
