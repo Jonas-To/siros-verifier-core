@@ -15,6 +15,16 @@ COPY . .
 RUN apk add --no-cache binutils ca-certificates cmake g++ git make musl-dev perl zstd \
     && mkdir -p /etc/siros-verifier/circuits \
     && zstd -d -f /src/zkp/testdata/nymauth/mdoc-circuits.zst -o /etc/siros-verifier/circuits/nymauth-mdoc.bin
+# The target triple follows the BUILD PLATFORM (the release workflow
+# builds multi-arch: linux/amd64 AND linux/arm64). The static-link
+# approach must not hardcode x86_64 — on the arm64 leg the x86_64
+# target's stdlib is absent, so an explicit x86_64 target fails with
+# "can't find crate for core". TARGETARCH is Docker's automatic arg
+# (amd64 / arm64); it selects the musl target the build platform needs.
+ARG TARGETARCH
+RUN arch="$(echo "${TARGETARCH:-$(uname -m)}" | sed 's/amd64/x86_64/;s/arm64/aarch64/')" \
+    && echo "the musl target for this platform: $arch-unknown-linux-musl" \
+    && rustup target add "$arch-unknown-linux-musl" 2>/dev/null || true
 # The target-specific form, not RUSTFLAGS: RUSTFLAGS would carry
 # +crt-static into the proc-macro and build-script compilations (host
 # artifacts), where the proc-macro crate type refuses it. The
@@ -24,12 +34,18 @@ RUN apk add --no-cache binutils ca-certificates cmake g++ git make musl-dev perl
 # flags to the host artifacts too (the proc-macro failure this note
 # replaces).
 ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C target-feature=+crt-static"
-RUN cargo build --locked --release --target x86_64-unknown-linux-musl -p siros-verifier-service
+ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C target-feature=+crt-static"
+RUN arch="$(echo "${TARGETARCH:-$(uname -m)}" | sed 's/amd64/x86_64/;s/arm64/aarch64/')" \
+    && cargo build --locked --release --target "$arch-unknown-linux-musl" -p siros-verifier-service \
+    && mkdir -p /out \
+    && cp "/src/target/$arch-unknown-linux-musl/release/siros-verifier-service" /out/siros-verifier-service \
+    && cp "/src/target/$arch-unknown-linux-musl/release/vc-layout" /out/vc-layout
 # The static-link gate (issue #133): a NEEDED entry or an ELF interpreter
 # means the binary is dynamically linked — it would not run on scratch.
 # Refuse to produce such an image instead of shipping a binary that boots
 # to "not found".
-RUN for bin in /src/target/x86_64-unknown-linux-musl/release/siros-verifier-service /src/target/x86_64-unknown-linux-musl/release/vc-layout; do \
+RUN arch="$(echo "${TARGETARCH:-$(uname -m)}" | sed 's/amd64/x86_64/;s/arm64/aarch64/')" \
+    && for bin in "/out/siros-verifier-service" "/out/vc-layout"; do \
         if readelf -d "$bin" | grep -q NEEDED; then \
             echo "ERROR: $bin has NEEDED entries:" >&2; readelf -d "$bin" | grep NEEDED >&2; exit 1; \
         fi; \
@@ -51,11 +67,13 @@ FROM scratch
 # native-certs load deterministic.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
-COPY --from=build /src/target/x86_64-unknown-linux-musl/release/siros-verifier-service /usr/local/bin/siros-verifier-service
+# The build stage placed the binaries at arch-independent paths (the
+# Rust target triple varies per platform; the destination must not).
+COPY --from=build /out/siros-verifier-service /usr/local/bin/siros-verifier-service
 # The vc-layout migration tool rides the same image: k8s deployments run
 # it as an initContainer (config in, translated proxy.toml out) without
 # needing a second artifact.
-COPY --from=build /src/target/x86_64-unknown-linux-musl/release/vc-layout /usr/local/bin/vc-layout
+COPY --from=build /out/vc-layout /usr/local/bin/vc-layout
 COPY --from=build /etc/siros-verifier/circuits/nymauth-mdoc.bin /etc/siros-verifier/circuits/nymauth-mdoc.bin
 ENV TUNNELBANA_BIND=0.0.0.0:9001
 # The image's own probe (issue #133): the service binary doubles as the
