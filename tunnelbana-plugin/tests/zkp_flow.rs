@@ -2,6 +2,7 @@
 //! answers with an encrypted zero-knowledge presentation, go-trust vouches for the issuer certificate, and the
 //! pseudonym reaches the frontend as the subject. The wallet is simulated and the circuit is the MODEL circuit
 //! (a digest over exactly the public inputs, not cryptography), so every binding is observable.
+use siros_verifier_core_tunnelbana::flow::{ConsumeRequestResult, ConsumedRequest};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -134,6 +135,29 @@ impl FlowStore for CorruptStore {
         response_code: Option<&str>,
     ) -> StoreResult<CollectResult> {
         self.inner.collect(id, now, response_code).await
+    }
+
+    async fn consume_request(
+        &self,
+        id: &str,
+        now: i64,
+        grace_secs: i64,
+        consumed: ConsumedRequest,
+    ) -> StoreResult<ConsumeRequestResult> {
+        // The store's injection applies to the consumed flow too: every
+        // flow this store hands out goes through altered().
+        Ok(
+            match self
+                .inner
+                .consume_request(id, now, grace_secs, consumed)
+                .await?
+            {
+                ConsumeRequestResult::First(flow) => {
+                    ConsumeRequestResult::First(Box::new(self.altered(*flow)))
+                }
+                other => other,
+            },
+        )
     }
 }
 
@@ -295,6 +319,7 @@ fn build_full(
         auth_class_ref: cfg.auth_class_ref.clone(),
         processing_lease_secs: limits.0,
         processing_deadline_secs: limits.1,
+        request_refetch_grace_secs: 60,
         max_concurrent_verifications: limits.2,
         status_list_key_source: siros_verifier_core::status_list::StatusListKeySource::default(),
         wrprc: None,

@@ -14,8 +14,9 @@ use mongodb::options::{
 use mongodb::{Client, Collection, IndexModel};
 use serde::{Deserialize, Serialize};
 use siros_verifier_core_tunnelbana::{
-    ClaimResult, CollectResult, FinishResult, Flow, FlowStore, FlowStoreError, Outcome,
-    StoreResult, TerminalOutcome, FLOW_SCHEMA_VERSION, FLOW_STORE_WRITE_BOUND_SECS,
+    ClaimResult, CollectResult, ConsumeRequestResult, ConsumedRequest, FinishResult, Flow,
+    FlowStore, FlowStoreError, Outcome, StoreResult, TerminalOutcome, FLOW_SCHEMA_VERSION,
+    FLOW_STORE_WRITE_BOUND_SECS,
 };
 
 /// The adapter reserves this bound at the end of every processing lease;
@@ -239,6 +240,61 @@ impl FlowStore for MongoFlowStore {
         } else {
             FinishResult::Conflict
         })
+    }
+
+    async fn consume_request(
+        &self,
+        id: &str,
+        now: i64,
+        grace_secs: i64,
+        consumed: ConsumedRequest,
+    ) -> StoreResult<ConsumeRequestResult> {
+        // The atomic first-serve claim: the $set rides a filter that
+        // matches only an open, unconsumed flow — a concurrent second
+        // fetch loses the race and falls to the loaded-record check.
+        let consumed_bson = bson::to_bson(&consumed)
+            .map_err(|e| FlowStoreError(format!("request consumption encoding failed: {e}")))?;
+        let first = bounded(
+            "MongoDB request consumption failed",
+            self.flows
+                .find_one_and_update(
+                    doc! {
+                        "_id": id,
+                        "retain_until": { "$gt": now },
+                        "outcome.state": "pending",
+                        "expires_at": { "$gt": now },
+                        "request_consumed": bson::Bson::Null,
+                    },
+                    doc! { "$set": { "request_consumed": consumed_bson } },
+                )
+                .with_options(Self::update_options(ReturnDocument::Before)),
+        )
+        .await?;
+        if let Some(mflow) = first {
+            return Ok(ConsumeRequestResult::First(Box::new(mflow.decode()?)));
+        }
+        // The lost race / the retry: load and judge the recorded serve.
+        let Some(flow) = self.load(id, now).await? else {
+            return Ok(ConsumeRequestResult::Unknown);
+        };
+        if flow.expired(now) {
+            return Ok(ConsumeRequestResult::Expired);
+        }
+        match flow.request_consumed {
+            Some(record) => {
+                let nonce = consumed.wallet_nonce.as_deref();
+                match record
+                    .replay(now, grace_secs)
+                    .filter(|r| r.same_fetch(nonce))
+                {
+                    Some(replay) => Ok(ConsumeRequestResult::Replay(replay.clone())),
+                    None => Ok(ConsumeRequestResult::Gone),
+                }
+            }
+            None => Err(FlowStoreError(
+                "invalid MongoDB request-consumption state: no match and no record".into(),
+            )),
+        }
     }
 
     async fn collect(

@@ -5,6 +5,7 @@
 
 #![allow(dead_code)]
 
+use siros_verifier_core_tunnelbana::flow::{ConsumeRequestResult, ConsumedRequest};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 
@@ -63,6 +64,22 @@ impl FlowStore for ClockBumpingClaimStore {
         response_code: Option<&str>,
     ) -> StoreResult<CollectResult> {
         self.inner.collect(id, now, response_code).await
+    }
+
+    async fn consume_request(
+        &self,
+        id: &str,
+        now: i64,
+        grace_secs: i64,
+        consumed: ConsumedRequest,
+    ) -> StoreResult<ConsumeRequestResult> {
+        // The store's injection point applies here too: every store call
+        // advances the clock (a claim's lease semantics are
+        // clock-sensitive, and the consume's grace window is too).
+        self.clock.fetch_add(self.advance, Ordering::SeqCst);
+        self.inner
+            .consume_request(id, now, grace_secs, consumed)
+            .await
     }
 }
 
