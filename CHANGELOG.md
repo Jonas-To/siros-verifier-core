@@ -11,7 +11,15 @@ unreleased work.
 
 ## Published releases
 
-### 0.3.3 — 2026-12-10
+### 0.3.4 — 2026-12-14
+
+- **Source:** tag `v0.3.4` (`1e80337`), built from the locked dependency graph. **Signed tag, signature verified.**
+- **Verifier image:** `ghcr.io/sirosfoundation/siros-verifier-core@sha256:62811ddc476b1d71f68ed9d4755dfde1db16133ef711b2882ff0c2da2f0d7727` — `image-digest.txt` and `SHA256SUMS` on the release.
+- **SBOMs:** signed source and container CycloneDX with their Sigstore bundles on the release.
+- **Conformance — the fifteenth consecutive one-pass:** the OIDF verifier plan **14/14 modules, 0 failed, 0 skipped** (variant `sd_jwt_vc / x509_hash / direct_post.jwt / request_uri_signed / plain_vp`). The certification ZIP (`conformance-report-am0fv01phWTUn.zip`) and `verifier-summary.json` are on the release.
+- **Native artifacts:** Android AAR/POM `0.3.4` on GitHub Packages; iOS: `SirosVerifierCore.xcframework.zip` with its SPM checksum and the generated Swift bindings, on the release.
+- **The security-review release (the 2026-12-13 deep review of main @ dea925a):** twenty findings fixed as four merged PRs — #155 (the priority findings: the raw VP token no longer logged at INFO before verification; `transaction_data_hashes` use SHA-256 independently of the credential's `_sd_alg`; `open_response` enforces the response mode on the split path; the JAR reissue verifies the stored signature before re-signing), #156 (the medium/low batch: status-list freshness bound with the CWT ttl enforced; the mdoc identity no longer rewrites http SANs to https; cache headers no-store + no-referrer on the direct-post answer and the result page; credential_ids strings only; transaction hashes strings only; SessionData trailing CBOR refused; PDP trust_data typed; the CWT evidence names the verified alg), #157 (the WMP fixes: the mso_mdoc responder refuses until a per-request DeviceAuth exists; `identity_assertion` propagates the signing error; the relay's VerifiedClaims no longer ships full presentations and the flow_kind comes from the sealed session), #158 (the remaining items: the TS12 jti sized and AMR method values validated; the store-rollback assumption documented on the SessionSealer; the ZK backend selection carries the alg pair through lookup and cache; the receipt signer's P-256-only limitation named at boot).
+- **Dependency security:** p521 0.14.0 → 0.14.1 (RUSTSEC-2026-0662, the prehash-signing private-key leak).
 
 - **Source:** tag `v0.3.3` (`56958cb`), built from the locked dependency graph. **Signed tag, signature verified.**
 - **Verifier image:** `ghcr.io/sirosfoundation/siros-verifier-core@sha256:6e3bf5c5169255aa578e2a55d473d2b0bfc20989addc08c3c62356e743252a72` — `image-digest.txt` and `SHA256SUMS` on the release.
@@ -27,6 +35,16 @@ unreleased work.
 - **Conformance — the thirteenth consecutive one-pass:** the OIDF verifier plan **14/14 modules, 0 failed, 0 skipped** (variant `sd_jwt_vc / x509_hash / direct_post.jwt / request_uri_signed / plain_vp`). The certification ZIP (`conformance-report-qSiXGWXVe776j.zip`) and `verifier-summary.json` are on the release.
 - **Native artifacts:** Android AAR/POM `0.3.2` on GitHub Packages; iOS: `SirosVerifierCore.xcframework.zip` with its SPM checksum and the generated Swift bindings, on the release.
 - **The per-arm entry selection (#119):** the §4.2 arm-time gate now partitions the backend-wide `transaction_data` list — an arm serves only the entries FULLY covered by its own DCQL query (every credential_id ∈ the query's ids, with the full §4.2 member validation); other presets' entries and partially-covered multi-credential entries are skipped. A two-preset deployment (PID + SCA queries) arms both instead of refusing; OpenID4VP §5.1 holds by construction on the served set. Unblocks the sirosid-dev two-preset TS12 deployment (#209).
+
+### 0.3.3 — 2026-12-10
+
+- **Source:** tag `v0.3.3` (`56958cb`), built from the locked dependency graph. **Signed tag, signature verified.**
+- **Verifier image:** `ghcr.io/sirosfoundation/siros-verifier-core@sha256:6e3bf5c5169255aa578e2a55d473d2b0bfc20989addc08c3c62356e743252a72` — `image-digest.txt` and `SHA256SUMS` on the release.
+- **SBOMs:** signed source and container CycloneDX with their Sigstore bundles on the release.
+- **Conformance — the fourteenth consecutive one-pass:** the OIDF verifier plan **14/14 modules, 0 failed, 0 skipped** (variant `sd_jwt_vc / x509_hash / direct_post.jwt / request_uri_signed / plain_vp`). The certification ZIP (`conformance-report-AmkR377P7Rb5F.zip`) and `verifier-summary.json` are on the release.
+- **Native artifacts:** Android AAR/POM `0.3.3` on GitHub Packages; iOS: `SirosVerifierCore.xcframework.zip` with its SPM checksum and the generated Swift bindings, on the release.
+- **The campaign's landing tag:** the generic-key carriage wave — #122 (ES384/P-384 accept + sign: the SD-JWT allowlist, the mdoc COSE alg↔curve cross-check, status lists, reader auth, curve-followed signing), #123 (the circuit catalog's `issuerAlg`/`deviceAlg` consumer alignment, RFC 9864), #125 (the catalog-driven ZK curve check — the profile's declared arithmetic decides, failing closed at the backend boundary), #127 (the AKP `pub` in the trust query's minimal JWK; the OKP and AKP COSE_Key forms parsing, alg-gate-named refusals, fails-closed verifies), and the p521 security bump (RUSTSEC-2026-0662).
+- **The follow-ups landed on the tag:** #129 (the interop-go harness builds from any clean clone — the proxy pin, both directions green, the oracle documented), #131 (the declared COSE alg, label 3, rides the OKP and AKP forms verbatim for the consumers' declaration-driven mapping).
 
 ### 0.3.2 — 2026-12-08
 
