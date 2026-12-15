@@ -286,15 +286,7 @@ fn build_full(
         permit: AtomicBool::new(true),
         calls: AtomicUsize::new(0),
     });
-    let gate = TrustGate::new(
-        pdp.clone(),
-        p256::ecdsa::SigningKey::from_slice(&[7u8; 32]).unwrap(),
-        "k1",
-        "core",
-        "tenant",
-        "pdp",
-        3600,
-    );
+    let gate = common::test_gate(pdp.clone());
     let clock = Arc::new(AtomicI64::new(T0));
     let injected_store = store_factory.as_ref().map(|factory| factory(clock.clone()));
     let c2 = clock.clone();

@@ -302,7 +302,10 @@ fn fx_stalled(deadline: i64) -> Fx {
 fn gate_over(pdp: Arc<dyn PdpClient>) -> TrustGate {
     TrustGate::new(
         pdp,
-        p256::ecdsa::SigningKey::from_slice(&[7u8; 32]).unwrap(),
+        std::sync::Arc::new(
+            siros_verifier_core::oid4vp::software_signer(common::receipt_test_jwk()).unwrap(),
+        ),
+        common::receipt_test_key(),
         "k1",
         "core-1",
         "tenant-a",
@@ -1853,7 +1856,10 @@ fn backend_with_config(cfg: VpBackendConfig) -> Result<VpBackend, tunnelbana_cor
     let (v_cert, v_key) = self_signed_ec("v.example", "ES256");
     let gate = TrustGate::new(
         Arc::new(NoPdp),
-        p256::ecdsa::SigningKey::from_slice(&[7u8; 32]).unwrap(),
+        std::sync::Arc::new(
+            siros_verifier_core::oid4vp::software_signer(common::receipt_test_jwk()).unwrap(),
+        ),
+        common::receipt_test_key(),
         "k",
         "i",
         "a",
@@ -2008,7 +2014,10 @@ fn zkp_fallback_requires_specialized_construction() {
 async fn no_pdp_configured_denies_everything() {
     let g = TrustGate::new(
         Arc::new(NoPdp),
-        p256::ecdsa::SigningKey::from_slice(&[7u8; 32]).unwrap(),
+        std::sync::Arc::new(
+            siros_verifier_core::oid4vp::software_signer(common::receipt_test_jwk()).unwrap(),
+        ),
+        common::receipt_test_key(),
         "k",
         "i",
         "a",
@@ -2324,7 +2333,10 @@ async fn live_go_trust() {
     let pdp = Arc::new(HttpPdp::new(&url, None, std::time::Duration::from_secs(5)).unwrap());
     let gate = TrustGate::new(
         pdp,
-        p256::ecdsa::SigningKey::from_slice(&[7u8; 32]).unwrap(),
+        std::sync::Arc::new(
+            siros_verifier_core::oid4vp::software_signer(common::receipt_test_jwk()).unwrap(),
+        ),
+        common::receipt_test_key(),
         "k",
         "i",
         "a",
